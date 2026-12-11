@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="College Event Crowd Intelligence dashboard for visitor, event, occupancy and crowd-flow analysis." />
+  <title>College Event Crowd Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #080d19;
+      --panel: #111b2d;
+      --panel-2: #152238;
+      --line: rgba(148, 163, 184, .14);
+      --text: #eef4ff;
+      --muted: #91a1ba;
+      --cyan: #35d5e8;
+      --purple: #a78bfa;
+      --green: #35c99a;
+      --amber: #f5b84b;
+      --red: #fb7185;
+      --blue: #60a5fa;
+      --shadow: 0 18px 50px rgba(0,0,0,.22);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(circle at 75% -10%, rgba(53,213,232,.09), transparent 28%), var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; }
+    button, select { font: inherit; }
+    .app { display: grid; grid-template-columns: 248px minmax(0,1fr); min-height: 100vh; }
+    .sidebar { padding: 28px 18px; border-right: 1px solid var(--line); background: rgba(10,16,30,.92); position: sticky; top: 0; height: 100vh; }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 0 10px 30px; }
+    .brand-mark { width: 42px; height: 42px; display:grid; place-items:center; border-radius: 14px; color:#06121d; font-weight:800; background: linear-gradient(135deg,var(--cyan),#8b9cff); box-shadow: 0 8px 28px rgba(53,213,232,.18); }
+    .brand strong { display:block; font-family:'Space Grotesk'; font-size:14px; letter-spacing:.02em; }
+    .brand small { display:block; color:var(--muted); font-size:11px; margin-top:3px; }
+    .nav-label { color:#64748b; font-size:10px; font-weight:700; letter-spacing:.16em; padding: 10px 12px; }
+    .nav a { display:flex; align-items:center; gap:12px; padding:12px 13px; color:var(--muted); text-decoration:none; border-radius:11px; font-size:13px; margin:3px 0; transition:.2s; }
+    .nav a:hover,.nav a.active { color:var(--text); background:rgba(53,213,232,.09); }
+    .nav a.active { box-shadow: inset 3px 0 var(--cyan); }
+    .nav .ico { width:19px; text-align:center; font-size:15px; }
+    .side-note { position:absolute; left:18px; right:18px; bottom:22px; border:1px solid var(--line); border-radius:14px; padding:13px; color:var(--muted); font-size:11px; line-height:1.55; background:rgba(17,27,45,.7); }
+    .side-note b { color:var(--cyan); display:block; margin-bottom:4px; }
+    main { min-width:0; padding: 30px clamp(18px,3vw,42px) 46px; max-width: 1800px; width:100%; margin:0 auto; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:28px; }
+    .eyebrow { color:var(--cyan); font-size:10px; font-weight:700; letter-spacing:.19em; text-transform:uppercase; margin-bottom:8px; }
+    h1 { font-family:'Space Grotesk'; font-size:clamp(25px,3vw,36px); line-height:1.12; margin:0; letter-spacing:-.04em; }
+    .subtitle { color:var(--muted); font-size:13px; margin-top:9px; }
+    .actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .upload-btn { display:inline-flex; align-items:center; gap:9px; padding:11px 15px; border:0; border-radius:10px; color:#06121d; background:linear-gradient(135deg,var(--cyan),#8ce6e9); font-weight:700; font-size:12px; cursor:pointer; box-shadow:0 8px 22px rgba(53,213,232,.13); }
+    .upload-btn:hover { filter:brightness(1.06); transform:translateY(-1px); }
+    .ghost-btn { padding:10px 13px; border:1px solid var(--line); border-radius:10px; color:var(--muted); background:var(--panel); font-size:12px; cursor:pointer; }
+    .ghost-btn:hover { color:var(--text); border-color:rgba(53,213,232,.4); }
+    #fileInput { display:none; }
+    .status-row { display:flex; align-items:center; gap:9px; margin:-10px 0 20px; color:var(--muted); font-size:11px; }
+    .status-dot { width:7px; height:7px; border-radius:50%; background:var(--amber); box-shadow:0 0 0 4px rgba(245,184,75,.1); }
+    .status-dot.ready { background:var(--green); box-shadow:0 0 0 4px rgba(53,201,154,.1); }
+    .filters { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:20px; }
+    .filter-label { color:var(--muted); font-size:11px; margin-right:2px; }
+    select { color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:9px 34px 9px 11px; font-size:12px; outline:none; }
+    select:focus { border-color:var(--cyan); }
+    .section-head { display:flex; justify-content:space-between; align-items:end; gap:12px; margin:26px 0 14px; }
+    .section-head h2 { font:600 17px 'Space Grotesk'; margin:0; }
+    .section-head p { color:var(--muted); font-size:11px; margin:5px 0 0; }
+    .section-tag { color:var(--cyan); font-size:10px; letter-spacing:.12em; text-transform:uppercase; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:13px; }
+    .kpi { background:linear-gradient(145deg,rgba(21,34,56,.98),rgba(15,25,42,.98)); border:1px solid var(--line); border-radius:15px; padding:17px 17px 15px; min-height:116px; position:relative; overflow:hidden; box-shadow:var(--shadow); }
+    .kpi:after { content:''; position:absolute; width:90px; height:90px; border-radius:50%; right:-34px; top:-43px; background:var(--glow,rgba(53,213,232,.1)); filter:blur(2px); }
+    .kpi-label { color:var(--muted); font-size:10px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; position:relative; z-index:1; }
+    .kpi-value { font:700 clamp(20px,2vw,27px) 'Space Grotesk'; margin-top:15px; letter-spacing:-.04em; position:relative; z-index:1; white-space:nowrap; }
+    .kpi-foot { color:#6f819b; font-size:10px; margin-top:5px; position:relative; z-index:1; }
+    .charts-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:14px; }
+    .chart-card { background:linear-gradient(150deg,rgba(17,27,45,.98),rgba(13,22,38,.98)); border:1px solid var(--line); border-radius:15px; padding:17px 17px 14px; min-width:0; box-shadow:var(--shadow); }
+    .chart-card.span-2 { grid-column:span 2; }
+    .chart-card.span-3 { grid-column:span 3; }
+    .chart-card.span-6 { grid-column:span 6; }
+    .chart-title-row { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:13px; }
+    .chart-title { font:600 13px 'Space Grotesk'; margin:0; }
+    .chart-type { color:var(--cyan); font-size:9px; text-transform:uppercase; letter-spacing:.1em; margin-top:5px; }
+    .chart-index { color:#61728d; font:600 10px 'Space Grotesk'; }
+    .canvas-wrap { height:255px; position:relative; }
+    .canvas-wrap.tall { height:310px; }
+    .heatmap-wrap { overflow-x:auto; padding:5px 0 3px; }
+    .heatmap { display:grid; grid-template-columns:78px repeat(12,minmax(25px,1fr)); gap:5px; min-width:500px; }
+    .heat-label { display:flex; align-items:center; justify-content:flex-end; padding-right:7px; color:var(--muted); font-size:10px; }
+    .heat-hour { text-align:center; color:var(--muted); font-size:9px; padding:3px 0 7px; }
+    .heat-cell { height:27px; border-radius:5px; background:#18253a; border:1px solid rgba(255,255,255,.025); cursor:default; position:relative; }
+    .heat-cell:hover { outline:1px solid var(--cyan); z-index:2; }
+    .heat-legend { display:flex; align-items:center; justify-content:flex-end; gap:7px; color:var(--muted); font-size:10px; margin-top:12px; }
+    .heat-gradient { width:100px; height:7px; border-radius:8px; background:linear-gradient(90deg,#152238,#2563eb,#22d3ee,#f59e0b,#ef4444); }
+    .insights-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+    .insight { background:var(--panel); border:1px solid var(--line); border-radius:13px; padding:14px; min-height:100px; }
+    .insight-label { color:var(--muted); text-transform:uppercase; letter-spacing:.1em; font-size:9px; font-weight:700; }
+    .insight-value { font:600 15px 'Space Grotesk'; margin-top:10px; overflow-wrap:anywhere; }
+    .insight-desc { color:#71839e; font-size:10px; margin-top:5px; }
+    .drop-zone { border:1px dashed rgba(53,213,232,.4); border-radius:13px; padding:18px; text-align:center; color:var(--muted); font-size:11px; margin-top:20px; background:rgba(53,213,232,.025); transition:.2s; }
+    .drop-zone.drag { background:rgba(53,213,232,.09); border-color:var(--cyan); color:var(--text); }
+    .drop-zone strong { color:var(--text); }
+    .footer { display:flex; justify-content:space-between; gap:15px; border-top:1px solid var(--line); margin-top:28px; padding-top:16px; color:#657690; font-size:10px; }
+    .empty { color:var(--muted); text-align:center; padding:55px 15px; border:1px dashed var(--line); border-radius:14px; background:rgba(17,27,45,.45); }
+    .empty strong { display:block; color:var(--text); font:600 17px 'Space Grotesk'; margin-bottom:8px; }
+    .empty p { max-width:520px; margin:0 auto 15px; line-height:1.6; }
+    .hidden { display:none !important; }
+    @media(max-width:1200px) { .kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .chart-card.span-2 { grid-column:span 3; } .chart-card.span-3 { grid-column:span 3; } .insights-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:760px) { .app { grid-template-columns:1fr; } .sidebar { position:relative; height:auto; padding:14px 16px; border-right:0; border-bottom:1px solid var(--line); } .brand { padding:0 4px 10px; } .nav { display:flex; overflow:auto; gap:4px; } .nav-label,.side-note { display:none; } .nav a { white-space:nowrap; padding:9px 10px; } main { padding:22px 14px 32px; } .topbar { align-items:flex-start; flex-direction:column; } .actions { width:100%; } .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; } .kpi { min-height:105px; padding:13px; } .charts-grid { display:block; } .chart-card { margin-bottom:12px; } .canvas-wrap { height:230px; } .insights-grid { grid-template-columns:1fr 1fr; } .footer { flex-direction:column; } }
+    @media(max-width:420px) { .insights-grid { grid-template-columns:1fr; } .kpi-value { font-size:20px; } }
+  </style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark">CE</div><div><strong>CROWD INTELLIGENCE</strong><small>College Event Analytics</small></div></div>
+    <div class="nav-label">WORKSPACE</div>
+    <nav class="nav">
+      <a class="active" href="#overview"><span class="ico">◫</span>Overview</a>
+      <a href="#visuals"><span class="ico">▥</span>Visual Analytics</a>
+      <a href="#insights"><span class="ico">✧</span>Key Insights</a>
+      <a href="#data"><span class="ico">▤</span>Dataset</a>
+    </nav>
+    <div class="side-note"><b>PROJECT SNAPSHOT</b>Python · Pandas · NumPy · Matplotlib · Seaborn<br>Interactive browser dashboard</div>
+  </aside>
+
+  <main>
+    <header class="topbar" id="overview">
+      <div>
+        <div class="eyebrow">DATA ANALYTICS / CAMPUS OPERATIONS</div>
+        <h1>College Event Crowd<br>Intelligence Dashboard</h1>
+        <div class="subtitle">Visitor analytics · Crowd monitoring · Occupancy performance</div>
+      </div>
+      <div class="actions">
+        <input id="fileInput" type="file" accept=".csv,.xlsx,.xls" />
+        <button class="upload-btn" id="uploadBtn">＋ Upload cleaned dataset</button>
+        <a class="ghost-btn" href="College_Event_Crowd_Cleaned.csv" download>↓ Download dataset</a>
+        <button class="ghost-btn" id="sampleBtn">Load included dataset</button>
+        <button class="ghost-btn" id="resetBtn">Reset filters</button>
+      </div>
+    </header>
+
+    <div class="status-row"><span class="status-dot" id="statusDot"></span><span id="statusText">No dataset loaded · Upload your cleaned CSV or Excel file to populate the dashboard.</span></div>
+
+    <section class="filters" aria-label="Dashboard filters">
+      <span class="filter-label">FILTER BY</span>
+      <select id="eventFilter" disabled><option value="all">All event types</option></select>
+      <select id="zoneFilter" disabled><option value="all">All zones</option></select>
+      <span class="filter-label" id="recordCount"></span>
+    </section>
+
+    <div id="emptyState" class="empty">
+      <strong>Your crowd analytics dashboard is ready</strong>
+      <p>Upload the cleaned dataset exported from your Python project. The KPI cards, seven main charts and insights will be calculated from your file in this browser.</p>
+      <button class="upload-btn" onclick="document.getElementById('fileInput').click()">Choose cleaned dataset</button>
+      <div class="drop-zone" id="dropZone"><strong>Or drag and drop your file here</strong><br>Supported formats: CSV, XLSX and XLS</div>
+    </div>
+
+    <div id="dashboard" class="hidden">
+      <div class="section-head"><div><h2>Performance overview</h2><p>Key metrics calculated from the selected dataset and filters.</p></div><span class="section-tag">01 / KPI SUMMARY</span></div>
+      <section class="kpi-grid">
+        <article class="kpi" style="--glow:rgba(53,213,232,.12)"><div class="kpi-label">Total records</div><div class="kpi-value" id="kpiRecords">—</div><div class="kpi-foot">Rows in filtered dataset</div></article>
+        <article class="kpi" style="--glow:rgba(167,139,250,.13)"><div class="kpi-label">Recorded visitors</div><div class="kpi-value" id="kpiVisitors">—</div><div class="kpi-foot">Sum of visitor counts</div></article>
+        <article class="kpi" style="--glow:rgba(53,201,154,.13)"><div class="kpi-label">Total entries</div><div class="kpi-value" id="kpiEntries">—</div><div class="kpi-foot">Sum of recorded entries</div></article>
+        <article class="kpi" style="--glow:rgba(96,165,250,.13)"><div class="kpi-label">Total exits</div><div class="kpi-value" id="kpiExits">—</div><div class="kpi-foot">Sum of recorded exits</div></article>
+        <article class="kpi" style="--glow:rgba(245,184,75,.13)"><div class="kpi-label">Average crowd density</div><div class="kpi-value" id="kpiDensity">—</div><div class="kpi-foot">Mean density percentage</div></article>
+        <article class="kpi" style="--glow:rgba(251,113,133,.13)"><div class="kpi-label">Over-capacity records</div><div class="kpi-value" id="kpiOver">—</div><div class="kpi-foot" id="kpiOverRate">Visitor count above capacity</div></article>
+      </section>
+
+      <div class="section-head" id="visuals"><div><h2>Visual analytics</h2><p>Seven focused visualizations for event and crowd operations.</p></div><span class="section-tag">02 / CHARTS</span></div>
+      <section class="charts-grid">
+        <article class="chart-card span-3"><div class="chart-title-row"><div><h3 class="chart-title">Zone-wise visitor distribution</h3><div class="chart-type">Horizontal bar chart</div></div><span class="chart-index">01</span></div><div class="canvas-wrap"><canvas id="zoneChart"></canvas></div></article>
+        <article class="chart-card span-3"><div class="chart-title-row"><div><h3 class="chart-title">Event popularity</h3><div class="chart-type">Vertical bar chart</div></div><span class="chart-index">02</span></div><div class="canvas-wrap"><canvas id="eventChart"></canvas></div></article>
+        <article class="chart-card span-3"><div class="chart-title-row"><div><h3 class="chart-title">Monthly visitor performance</h3><div class="chart-type">Line chart</div></div><span class="chart-index">03</span></div><div class="canvas-wrap"><canvas id="monthChart"></canvas></div></article>
+        <article class="chart-card span-3"><div class="chart-title-row"><div><h3 class="chart-title">Crowd level distribution</h3><div class="chart-type">Doughnut chart</div></div><span class="chart-index">04</span></div><div class="canvas-wrap"><canvas id="riskChart"></canvas></div></article>
+        <article class="chart-card span-6"><div class="chart-title-row"><div><h3 class="chart-title">Peak-hour crowd density</h3><div class="chart-type">Day × hour heatmap</div></div><span class="chart-index">05</span></div><div class="heatmap-wrap"><div class="heatmap" id="heatmap"></div></div><div class="heat-legend"><span>Lower density</span><span class="heat-gradient"></span><span>Higher density</span></div></article>
+        <article class="chart-card span-3"><div class="chart-title-row"><div><h3 class="chart-title">Entry vs exit by zone</h3><div class="chart-type">Grouped bar chart</div></div><span class="chart-index">06</span></div><div class="canvas-wrap"><canvas id="flowChart"></canvas></div></article>
+        <article class="chart-card span-3"><div class="chart-title-row"><div><h3 class="chart-title">Zone capacity vs visitors</h3><div class="chart-type">Scatter plot</div></div><span class="chart-index">07</span></div><div class="canvas-wrap"><canvas id="scatterChart"></canvas></div></article>
+      </section>
+
+      <div class="section-head" id="insights"><div><h2>Key insights</h2><p>Highlights update automatically when filters change.</p></div><span class="section-tag">03 / FINDINGS</span></div>
+      <section class="insights-grid">
+        <article class="insight"><div class="insight-label">Busiest zone</div><div class="insight-value" id="insightZone">—</div><div class="insight-desc">Highest total recorded visitors</div></article>
+        <article class="insight"><div class="insight-label">Top event type</div><div class="insight-value" id="insightEvent">—</div><div class="insight-desc">Highest visitor total by event type</div></article>
+        <article class="insight"><div class="insight-label">Peak hour</div><div class="insight-value" id="insightHour">—</div><div class="insight-desc">Highest total visitors by hour</div></article>
+        <article class="insight"><div class="insight-label">Highest density zone</div><div class="insight-value" id="insightDensity">—</div><div class="insight-desc">Highest average recorded crowd density</div></article>
+      </section>
+
+      <div class="section-head" id="data"><div><h2>Dataset details</h2><p>Data is processed locally in your browser and is not uploaded to a server.</p></div><span class="section-tag">04 / SOURCE</span></div>
+      <div class="chart-card">
+        <div style="display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap;align-items:center">
+          <div><div class="chart-title">Loaded dataset</div><div class="chart-type" id="fileName">No file selected</div></div>
+          <div style="color:var(--muted);font-size:11px;line-height:1.8" id="schemaInfo">Expected fields include Event_Date, Time, Event_Type, Zone, Visitor_Count, Entry_Count, Exit_Count, Zone_Capacity and Crowd_Density_Percent.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer"><span>COLLEGE EVENT CROWD ANALYSIS · PYTHON DATA ANALYTICS PROJECT</span><span>Midnight Navy UI · Responsive dashboard</span></div>
+  </main>
+</div>
+<script>
+  const C = { cyan:'#35d5e8', purple:'#a78bfa', green:'#35c99a', amber:'#f5b84b', red:'#fb7185', blue:'#60a5fa', muted:'#91a1ba', grid:'rgba(145,161,186,.13)', text:'#eef4ff' };
+  let rows = [];
+  let charts = {};
+  let loadedFileName = '';
+  const $ = id => document.getElementById(id);
+  const fmt = n => Number(n || 0).toLocaleString('en-IN', {maximumFractionDigits:1});
+  const num = v => { if (v === null || v === undefined || String(v).trim() === '') return null; const n = Number(String(v).replace(/,/g,'')); return Number.isFinite(n) ? n : null; };
+  const text = v => v === null || v === undefined ? '' : String(v).trim();
+  const get = (obj, ...keys) => { const map = Object.keys(obj || {}).reduce((a,k)=>(a[k.toLowerCase().trim()]=obj[k],a),{}); for (const k of keys) { const v = map[k.toLowerCase()]; if (v !== undefined && v !== null && String(v).trim() !== '') return v; } return ''; };
+  const parseDate = value => { const s=text(value); if (!s) return null; const m=s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/); if (m) return new Date(Number(m[1]),Number(m[2])-1,Number(m[3])); const d=new Date(s); return Number.isNaN(d.getTime()) ? null : d; };
+  const parseHour = (value, date) => { const s=text(value); const m=s.match(/(\d{1,2}):(\d{2})/); if (m) return Math.max(0,Math.min(23,Number(m[1]))); if (date) return date.getHours(); return null; };
+  const normalize = raw => {
+    const date = parseDate(get(raw,'Event_Date','Date'));
+    const visitor = num(get(raw,'Visitor_Count','Visitors','Visitor Count'));
+    const capacity = num(get(raw,'Zone_Capacity','Capacity','Zone Capacity'));
+    let density = num(get(raw,'Crowd_Density_Percent','Crowd Density Percent','Density'));
+    if (density === null && capacity > 0 && visitor !== null) density = visitor / capacity * 100;
+    const hour = parseHour(get(raw,'Time','Event_Time'), date);
+    let level = text(get(raw,'Crowd_Risk_Level','Crowd_Level','Crowd Level','Occupancy_Status'));
+    if (!level && density !== null) level = density > 100 ? 'Over capacity' : density >= 80 ? 'High' : density >= 50 ? 'Medium' : 'Low';
+    return {
+      date, dateLabel: date ? `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}` : '',
+      monthKey: date ? `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}` : '',
+      monthLabel: date ? date.toLocaleDateString('en-US',{month:'short',year:'numeric'}) : 'Unknown',
+      day: date ? date.toLocaleDateString('en-US',{weekday:'long'}) : 'Unknown',
+      hour, zone:text(get(raw,'Zone','Venue','Location')) || 'Unknown',
+      eventType:text(get(raw,'Event_Type','Event Type','Event_Category')) || 'Unknown',
+      visitors:visitor ?? 0, entries:num(get(raw,'Entry_Count','Entry Count')) ?? 0,
+      exits:num(get(raw,'Exit_Count','Exit Count')) ?? 0,
+      capacity:capacity ?? 0, density, level:level || 'Not specified'
+    };
+  };
+  const destroyCharts = () => { Object.values(charts).forEach(c=>c.destroy()); charts={}; };
+  const baseOptions = () => ({ responsive:true, maintainAspectRatio:false, plugins:{ legend:{labels:{color:C.muted,boxWidth:10,usePointStyle:true,font:{size:10}}}, tooltip:{backgroundColor:'#08111f',titleColor:C.text,bodyColor:C.text,borderColor:'rgba(53,213,232,.25)',borderWidth:1,padding:10} }, scales:{ x:{ticks:{color:C.muted,font:{size:10}},grid:{color:C.grid}}, y:{ticks:{color:C.muted,font:{size:10}},grid:{color:C.grid},beginAtZero:true} } });
+  const makeChart = (id, config) => { if (charts[id]) charts[id].destroy(); charts[id]=new Chart($(id),config); };
+  const aggregate = (arr,key,val) => { const m=new Map(); arr.forEach(r=>{const k=r[key] || 'Unknown';m.set(k,(m.get(k)||0)+(val ? (r[val]||0) : 1));}); return m; };
+  const selectedRows = () => { const ev=$('eventFilter').value, zone=$('zoneFilter').value; return rows.filter(r=>(ev==='all'||r.eventType===ev)&&(zone==='all'||r.zone===zone)); };
+  function render(){
+    const data=selectedRows(); if(!data.length){ $('recordCount').textContent='No matching records'; return; }
+    $('recordCount').textContent=`${fmt(data.length)} records shown`;
+    const totalVisitors=data.reduce((s,r)=>s+r.visitors,0), entries=data.reduce((s,r)=>s+r.entries,0), exits=data.reduce((s,r)=>s+r.exits,0);
+    const densityRows=data.filter(r=>r.density!==null), avgDensity=densityRows.length?densityRows.reduce((s,r)=>s+r.density,0)/densityRows.length:0;
+    const over=data.filter(r=>r.density!==null && r.density>100).length;
+    $('kpiRecords').textContent=fmt(data.length); $('kpiVisitors').textContent=fmt(totalVisitors); $('kpiEntries').textContent=fmt(entries); $('kpiExits').textContent=fmt(exits); $('kpiDensity').textContent=`${avgDensity.toFixed(1)}%`; $('kpiOver').textContent=fmt(over); $('kpiOverRate').textContent=`${data.length?(over/data.length*100).toFixed(1):'0.0'}% of filtered records`;
+
+    const zoneMap=aggregate(data,'zone','visitors'); const zoneEntries=[...zoneMap].sort((a,b)=>b[1]-a[1]);
+    makeChart('zoneChart',{type:'bar',data:{labels:zoneEntries.map(x=>x[0]),datasets:[{data:zoneEntries.map(x=>x[1]),backgroundColor:zoneEntries.map((_,i)=>`hsla(${188+i*17},78%,${58-i*1.2}%,.85)`),borderRadius:6,borderSkipped:false}]},options:{...baseOptions(),indexAxis:'y',plugins:{...baseOptions().plugins,legend:{display:false}},scales:{x:{...baseOptions().scales.x,ticks:{...baseOptions().scales.x.ticks,callback:v=>Number(v).toLocaleString('en-IN')}},y:{...baseOptions().scales.y,grid:{display:false}}}}});
+
+    const eventMap=aggregate(data,'eventType','visitors'); const eventEntries=[...eventMap].sort((a,b)=>b[1]-a[1]);
+    makeChart('eventChart',{type:'bar',data:{labels:eventEntries.map(x=>x[0]),datasets:[{data:eventEntries.map(x=>x[1]),backgroundColor:[C.cyan,C.purple,C.green,C.amber,C.blue,C.red],borderRadius:6,borderSkipped:false}]},options:{...baseOptions(),plugins:{...baseOptions().plugins,legend:{display:false}},scales:{...baseOptions().scales,x:{...baseOptions().scales.x,ticks:{...baseOptions().scales.x.ticks,maxRotation:35,minRotation:0}},y:{...baseOptions().scales.y,ticks:{...baseOptions().scales.y,callback:v=>Number(v).toLocaleString('en-IN')}}}}});
+
+    const monthMap=new Map(); data.filter(r=>r.date).forEach(r=>monthMap.set(r.monthKey,(monthMap.get(r.monthKey)||0)+r.visitors)); const months=[...monthMap].sort((a,b)=>a[0].localeCompare(b[0]));
+    makeChart('monthChart',{type:'line',data:{labels:months.map(x=>{const [y,m]=x[0].split('-');return new Date(Number(y),Number(m)-1,1).toLocaleDateString('en-US',{month:'short',year:'numeric'});}),datasets:[{label:'Recorded visitors',data:months.map(x=>x[1]),borderColor:C.purple,backgroundColor:'rgba(167,139,250,.14)',fill:true,tension:.35,pointRadius:4,pointBackgroundColor:C.cyan,pointBorderColor:'#fff',pointBorderWidth:1.5}]},options:{...baseOptions(),plugins:{...baseOptions().plugins,legend:{display:false}},scales:{...baseOptions().scales,y:{...baseOptions().scales.y,ticks:{...baseOptions().scales.y.ticks,callback:v=>Number(v).toLocaleString('en-IN')}}}}});
+
+    const levelMap=aggregate(data,'level',null); const levelEntries=[...levelMap].sort((a,b)=>b[1]-a[1]);
+    const levelColor = label => { const s=label.toLowerCase(); if(s.includes('critical')||s.includes('over'))return C.red; if(s.includes('high'))return '#f97316'; if(s.includes('medium')||s.includes('moderate'))return C.amber; if(s.includes('low')||s.includes('safe'))return C.green; return C.blue; };
+    makeChart('riskChart',{type:'doughnut',data:{labels:levelEntries.map(x=>x[0]),datasets:[{data:levelEntries.map(x=>x[1]),backgroundColor:levelEntries.map(x=>levelColor(x[0])),borderColor:'#111b2d',borderWidth:4,hoverOffset:7}]},options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{...baseOptions().plugins,legend:{position:'bottom',labels:{color:C.muted,padding:14,boxWidth:9,usePointStyle:true,font:{size:10}}}}}});
+
+    renderHeatmap(data);
+
+    const flowMap=new Map(); data.forEach(r=>{if(!flowMap.has(r.zone))flowMap.set(r.zone,{entries:0,exits:0}); const v=flowMap.get(r.zone);v.entries+=r.entries;v.exits+=r.exits;}); const flow=[...flowMap].sort((a,b)=>(b[1].entries+b[1].exits)-(a[1].entries+a[1].exits));
+    makeChart('flowChart',{type:'bar',data:{labels:flow.map(x=>x[0]),datasets:[{label:'Entries',data:flow.map(x=>x[1].entries),backgroundColor:C.cyan,borderRadius:5},{label:'Exits',data:flow.map(x=>x[1].exits),backgroundColor:C.purple,borderRadius:5}]},options:{...baseOptions(),scales:{...baseOptions().scales,x:{...baseOptions().scales.x,ticks:{...baseOptions().scales.x.ticks,maxRotation:30,minRotation:0}}}}});
+
+    const scatterGroups=new Map(); data.filter(r=>r.capacity>0).forEach(r=>{if(!scatterGroups.has(r.level))scatterGroups.set(r.level,[]);scatterGroups.get(r.level).push({x:r.capacity,y:r.visitors});});
+    makeChart('scatterChart',{type:'scatter',data:{datasets:[...scatterGroups].map(([label,points])=>({label,data:points,backgroundColor:levelColor(label),pointRadius:4,pointHoverRadius:6}))},options:{...baseOptions(),scales:{x:{...baseOptions().scales.x,title:{display:true,text:'Zone capacity',color:C.muted},beginAtZero:true},y:{...baseOptions().scales.y,title:{display:true,text:'Visitor count',color:C.muted},beginAtZero:true}}}});
+
+    const busiest=zoneEntries[0]?.[0]||'—'; const topEvent=eventEntries[0]?.[0]||'—';
+    const hourMap=new Map(); data.filter(r=>r.hour!==null).forEach(r=>hourMap.set(r.hour,(hourMap.get(r.hour)||0)+r.visitors)); const peak=[...hourMap].sort((a,b)=>b[1]-a[1])[0];
+    const densityByZone=new Map(); densityRows.forEach(r=>{if(!densityByZone.has(r.zone))densityByZone.set(r.zone,{sum:0,n:0});const v=densityByZone.get(r.zone);v.sum+=r.density;v.n++;}); const dens=[...densityByZone].map(([k,v])=>[k,v.sum/v.n]).sort((a,b)=>b[1]-a[1]);
+    $('insightZone').textContent=busiest; $('insightEvent').textContent=topEvent; $('insightHour').textContent=peak?`${String(peak[0]).padStart(2,'0')}:00`:'Not available'; $('insightDensity').textContent=dens[0]?`${dens[0][0]} · ${dens[0][1].toFixed(1)}%`:'Not available';
+  }
+  function renderHeatmap(data){
+    const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+    const hours=[...Array(12)].map((_,i)=>i*2);
+    const cells=new Map(); data.filter(r=>r.hour!==null&&r.density!==null&&r.day!=='Unknown').forEach(r=>{const h=Math.floor(r.hour/2)*2;const k=`${r.day}|${h}`;if(!cells.has(k))cells.set(k,{sum:0,n:0});const v=cells.get(k);v.sum+=r.density;v.n++;});
+    const vals=[...cells.values()].map(v=>v.sum/v.n); const max=Math.max(100,...vals,1);
+    const host=$('heatmap'); host.innerHTML='';
+    const blank=document.createElement('div'); host.appendChild(blank);
+    hours.forEach(h=>{const el=document.createElement('div');el.className='heat-hour';el.textContent=String(h).padStart(2,'0')+':00';host.appendChild(el);});
+    days.forEach(day=>{const label=document.createElement('div');label.className='heat-label';label.textContent=day.slice(0,3);host.appendChild(label);hours.forEach(h=>{const v=cells.get(`${day}|${h}`);const el=document.createElement('div');el.className='heat-cell';if(v){const avg=v.sum/v.n;const t=Math.min(1,avg/max);const hue=210-(210*t);el.style.backgroundColor=`hsla(${hue},78%,${30+18*t}%,${.45+.5*t})`;el.title=`${day}, ${String(h).padStart(2,'0')}:00–${String(h+2).padStart(2,'0')}:00 · Average density ${avg.toFixed(1)}% · ${v.n} records`;}else{el.style.opacity='.35';el.title=`${day}, ${String(h).padStart(2,'0')}:00 · No records`;}host.appendChild(el);});});
+  }
+  function setFilters(){
+    const ev=[...new Set(rows.map(r=>r.eventType))].sort(); const zones=[...new Set(rows.map(r=>r.zone))].sort();
+    $('eventFilter').innerHTML='<option value="all">All event types</option>'+ev.map(x=>`<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join('');
+    $('zoneFilter').innerHTML='<option value="all">All zones</option>'+zones.map(x=>`<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join('');
+    $('eventFilter').disabled=false; $('zoneFilter').disabled=false;
+  }
+  function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  function loadRows(rawRows,name){
+    const normalized=rawRows.map(normalize).filter(r=>r.zone||r.eventType||r.visitors!==0||r.date);
+    if(!normalized.length) throw new Error('No usable rows were found in this file.');
+    const required=['Visitor_Count','Zone','Event_Type'];
+    const sample=rawRows[0]||{}; const keys=Object.keys(sample).map(k=>k.toLowerCase().trim());
+    const missing=required.filter(k=>!keys.includes(k.toLowerCase()));
+    if(missing.length) throw new Error('Some expected columns are missing. Please upload the cleaned college event dataset with Visitor_Count, Zone and Event_Type columns.');
+    rows=normalized; loadedFileName=name; setFilters();
+    $('emptyState').classList.add('hidden'); $('dashboard').classList.remove('hidden');
+    $('statusDot').classList.add('ready'); $('statusText').textContent=`Dataset loaded: ${name} · ${fmt(rows.length)} usable records`;
+    $('fileName').textContent=name; render();
+  }
+  function readFile(file){
+    if(!file)return; const ext=file.name.split('.').pop().toLowerCase();
+    const fail=e=>{alert('Could not load the dataset: '+e.message);};
+    if(ext==='csv'){
+      Papa.parse(file,{header:true,skipEmptyLines:true,dynamicTyping:false,complete:r=>{try{loadRows(r.data,file.name);}catch(e){fail(e);}},error:fail});
+    } else if(ext==='xlsx'||ext==='xls'){
+      const reader=new FileReader(); reader.onload=e=>{try{const wb=XLSX.read(e.target.result,{type:'array'});const sheet=wb.Sheets[wb.SheetNames[0]];loadRows(XLSX.utils.sheet_to_json(sheet,{defval:''}),file.name);}catch(err){fail(err);}};reader.readAsArrayBuffer(file);
+    } else alert('Please choose a CSV, XLSX or XLS file.');
+  }
+  $('uploadBtn').addEventListener('click',()=>$('fileInput').click());
+  $('fileInput').addEventListener('change',e=>readFile(e.target.files[0]));
+  $('eventFilter').addEventListener('change',render); $('zoneFilter').addEventListener('change',render);
+  $('resetBtn').addEventListener('click',()=>{$('eventFilter').value='all';$('zoneFilter').value='all';if(rows.length)render();});
+  const drop=$('dropZone');
+  ['dragenter','dragover'].forEach(evt=>drop.addEventListener(evt,e=>{e.preventDefault();drop.classList.add('drag');}));
+  ['dragleave','drop'].forEach(evt=>drop.addEventListener(evt,e=>{e.preventDefault();drop.classList.remove('drag');}));
+  drop.addEventListener('drop',e=>readFile(e.dataTransfer.files[0]));
+  Chart.defaults.font.family="'DM Sans', sans-serif";
+  Chart.defaults.color=C.muted;
+  async function loadIncluded(){
+    try {
+      const response = await fetch('./College_Event_Crowd_Cleaned.csv');
+      if(!response.ok) throw new Error('Dataset unavailable');
+      const csv = await response.text();
+      const parsed = Papa.parse(csv,{header:true,skipEmptyLines:true});
+      loadRows(parsed.data,'College_Event_Crowd_Cleaned.csv');
+    } catch(e) {
+      if(!rows.length) $('statusText').textContent='Automatic loading unavailable. Download or select the included CSV using Upload cleaned dataset.';
+    }
+  }
+  $('sampleBtn').addEventListener('click',loadIncluded);
+  loadIncluded();
+</script>
+</body>
+</html>
